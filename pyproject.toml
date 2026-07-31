@@ -1,0 +1,29 @@
+[project]
+name = "OSCD"
+version = "0.1.0"
+description = "Onramp Sequence Cross-Distillation"
+readme = "README.md"
+requires-python = ">=3.12"
+dependencies = [
+    "accelerate==1.11.0",
+    "datasets==4.3.0",
+    "deepspeed==0.18.4",
+    "english-words>=2.0.2",
+    "flashinfer-python==0.5.3",
+    "openai==2.6.1",
+    "pandas==2.3.3",
+    "peft==0.17.1",
+    "rich==14.2.0",
+    "scipy==1.15.3",
+    "torch==2.9.0",
+    "tqdm==4.67.1",
+    "transformers==4.57.1",
+    "trl==0.24.0",
+    "vllm==0.13.0",
+    "wandb==0.22.2",
+]
+
+[dependency-groups]
+dev = [
+    "pytest>=9.1.1",
+]

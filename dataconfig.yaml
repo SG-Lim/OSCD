@@ -1,0 +1,31 @@
+datasets:
+  gsm8k_dataset:
+    path: "openai/gsm8k"  
+    subset_name: "main"   
+    split: "train"        
+    language_columns:
+      english: "question"
+      hsilgne: "question"
+    templates:
+      english:
+        student: |
+          Please think deeply and reason step by step in English, and provide your final answer within \boxed{} format. 
+          ---
+
+          $input_content 
+        teacher: |
+          Please think deeply and reason step by step in English, and provide your final answer within \boxed{} format. 
+          ---
+
+          $input_content 
+      hsilgne:       
+        student: |
+          esaelP kniht ylpeed dna nosaer pets yb pets ni hsilgnE, dna edivorp ruoy lanif rewsna nihtiw \boxed{} tamrof. 
+          ---
+
+          $input_content 
+        teacher: |
+          Please think deeply and reason step by step in English, and provide your final answer within \boxed{} format. 
+          ---
+
+          $input_content 
