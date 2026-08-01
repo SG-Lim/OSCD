@@ -280,7 +280,16 @@ class OSCDConfig(TrainingArguments):
             "We target specifically the closing think tag for Joint-Embedding Semantic Alignment with Onramp Sequence Cross-Distillation."         
             "Ideally, this string corresponds to a single, non-special token specific to a model's tokenizer vocabulary."
         }
-    )        
+    )  
+    mod_reason_over_answer: bool = field(
+        default=True,
+        metadata={
+            "help": (
+                "If True, target and modify reasoning traces between target_start_token and target_end_token in generated completions."
+                "if False, target and modify answer traces after target_end_token; lambda_cos_similarity would automatically default to zero."
+            )
+        },
+    )     
 
     # Redundant param to skip error
     full_logit_distillation: bool = field(

@@ -25,18 +25,18 @@ class ModifierClient:
             return word
         return re.sub(r"[a-zA-Z]+", replace_word, text)
 
-    def batch_mod(self, completions: list[str], tgt_languages: list[str]) -> list[dict]:
+    def batch_mod(self, completions: list[str], trgt_languages: list[str]) -> list[dict]:
         """
         Reverses English words in completions while skipping code blocks 
         (fenced ```, ''' or inline `).
-        If tgt_language contains 'instruct', replaces the completion with '...'.
+        If trgt_language contains 'instruct', replaces the completion with '...'.
         """
         results = []
         code_block_pattern = re.compile(r"```[\s\S]*?```|'''[\s\S]*?'''|`[^`\n]+`")
 
-        for text, tgt_lang in zip(completions, tgt_languages):
-            if tgt_lang and "instruct" in tgt_lang.lower(): # Check if 'instruct' exists anywhere in target language (case-insensitive)
-                results.append({"summary": "..."})
+        for text, trgt_lang in zip(completions, trgt_languages):
+            if trgt_lang and "instruct" in trgt_lang.lower(): # Check if 'instruct' exists anywhere in target language (case-insensitive)
+                results.append({"new_snippet": "..."})
                 continue
 
             mutated_segments = []
@@ -52,6 +52,6 @@ class ModifierClient:
             remaining_prose = text[last_idx:]
             if remaining_prose:
                 mutated_segments.append(self._modify_prose(remaining_prose))
-            results.append({"summary": "".join(mutated_segments)})
+            results.append({"new_snippet": "".join(mutated_segments)})
 
         return results 

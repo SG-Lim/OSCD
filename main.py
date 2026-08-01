@@ -110,7 +110,7 @@ if __name__ == "__main__":
         max_prompt_length = 4096, 
         max_completion_length = 8192, 
         num_train_epochs = args.num_train_epochs,
-        save_steps = 25,
+        save_steps = 50,
         max_grad_norm = 1,
         report_to = "none", 
         output_dir = args.output_dir,

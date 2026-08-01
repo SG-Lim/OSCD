@@ -361,8 +361,9 @@ class OSCDTrainer(BaseTrainer):
      
         self.modifier_client = ModifierClient() 
         self.skip_languages = {lang.lower() for lang in args.skip_languages} if args.skip_languages else set()
+        self.mod_reason_over_answer = args.mod_reason_over_answer   
         self.lambda_cross_entropy = args.lambda_cross_entropy
-        self.lambda_cos_similarity = args.lambda_cos_similarity   
+        self.lambda_cos_similarity = args.lambda_cos_similarity if self.mod_reason_over_answer else float(0.0)
 
         self.target_start_token = args.target_start_token
         self.target_end_token = args.target_end_token
@@ -1337,7 +1338,7 @@ class OSCDTrainer(BaseTrainer):
     def _generate_mutated_turn(self, prompts: list[str], target_langs: list[str], images: Optional[list]):
         """
         Modifies generation completions for snippets between target opening and closing tokens (e.g., <think>, </think>),
-        then reconstructs the completion for downstream backward pass.
+        or after the closing token, (TODO) depending on self.mod_reason_over_answer. Reconstructs completion for backward pass.
         """
         p_ids, c_ids, _, f_kwargs = self._generate_single_turn(prompts, images)
         initial_c_ids = c_ids
@@ -1355,7 +1356,7 @@ class OSCDTrainer(BaseTrainer):
         
         indices_to_mod = [] 
         all_target_contents = [] 
-        rest_ids_list = []
+        answer_ids_list = []
         has_opening_tag = []
         has_closing_tag = []
         originally_has_EOS = []
@@ -1365,7 +1366,12 @@ class OSCDTrainer(BaseTrainer):
             c_id = c_ids[i].copy() # Copy to avoid mutating initial_c_ids
             
             # Check and temporarily pop EOS token if it naturally has_EOS
+            # However, prevent conflict when target_end_id is also the eos_token_id.
+            # If it's the only instance, it serves as the closing tag, so do not pop it as EOS.            
             has_EOS = (len(c_id) > 0 and c_id[-1] == self.eos_token_id)
+            if has_EOS and self.target_end_id == self.eos_token_id and c_id.count(self.eos_token_id) == 1:
+                has_EOS = False
+
             originally_has_EOS.append(has_EOS)
             if has_EOS:
                 c_id = c_id[:-1]
@@ -1380,45 +1386,45 @@ class OSCDTrainer(BaseTrainer):
             if self.target_end_id and self.target_end_id in c_id:
                 target_end_idx = c_id.index(self.target_end_id)
                 think_ids = c_id[:target_end_idx]
-                rest_ids = c_id[target_end_idx + 1:] 
+                answer_ids = c_id[target_end_idx + 1:] 
                 has_closing_tag.append(True)
             else:
                 think_ids = c_id
-                rest_ids = []
+                answer_ids = []
                 has_closing_tag.append(False)
 
             # Decode only the thinking portion
             think_content = self.processing_class.decode(think_ids, skip_special_tokens=True).strip()
             all_target_contents.append(think_content) # Store for later fallback
-            rest_ids_list.append(rest_ids)
+            answer_ids_list.append(answer_ids)
             if expanded_langs[i].lower() not in self.skip_languages:
                 indices_to_mod.append(i)
                 mod_payload_snippets.append(think_content)
                 mod_payload_langs.append(expanded_langs[i])
 
         # Batch Modify Completions
-        summary_results_dict = {}
+        new_snippet_results_dict = {}
         if indices_to_mod:
-            summary_results = self.modifier_client.batch_mod(completions=mod_payload_snippets, tgt_languages=mod_payload_langs)
-            for idx, res in zip(indices_to_mod, summary_results):
-                summary_results_dict[idx] = res.get("summary", all_target_contents[idx]) # Map the results back to their original global index
+            new_snippet_results = self.modifier_client.batch_mod(completions=mod_payload_snippets, trgt_languages=mod_payload_langs)
+            for idx, res in zip(indices_to_mod, new_snippet_results):
+                new_snippet_results_dict[idx] = res.get("new_snippet", all_target_contents[idx]) # Map the results back to their original global index
         final_completion_ids = []
 
         for i in range(num_generations_total):
-            if i in summary_results_dict:
-                summary = summary_results_dict[i].rstrip()
+            if i in new_snippet_results_dict:
+                new_snippet = new_snippet_results_dict[i].rstrip()
             else:
-                summary = all_target_contents[i].rstrip() 
-            summary += "\n"
+                new_snippet = all_target_contents[i].rstrip() 
+            if new_snippet: new_snippet += "\n"
             _tokenizer = getattr(self.processing_class, "tokenizer", self.processing_class)
-            summary_ids = _tokenizer.encode(summary, add_special_tokens=False)
+            new_snippet_ids = _tokenizer.encode(new_snippet, add_special_tokens=False)
 
             if has_opening_tag[i]:
-                summary_ids = [self.target_start_id] + summary_ids # Apply opening think tag if originally present
+                new_snippet_ids = [self.target_start_id] + new_snippet_ids # Apply opening think tag if originally present
             if has_closing_tag[i]:
-                new_completion_ids = summary_ids + [self.target_end_id] + rest_ids_list[i] # Reconstruct sequence 
+                new_completion_ids = new_snippet_ids + [self.target_end_id] + answer_ids_list[i] # Reconstruct sequence 
             else:            
-                new_completion_ids = summary_ids
+                new_completion_ids = new_snippet_ids
 
             # Determine if this sequence should ultimately have an EOS token
             # Reserve 1 token of space if we are going to append an EOS token
@@ -1790,14 +1796,14 @@ class OSCDTrainer(BaseTrainer):
             loss_completion_mask = loss_completion_mask * skip_mask
 
         # Extract student target token (e.g., </think>) indices 
-        student_think_mask = (completion_ids == self.target_end_id)
-        student_has_think = student_think_mask.any(dim=1)
-        student_think_idx = student_think_mask.int().argmax(dim=1)
+        student_trgt_mask = (completion_ids == self.target_end_id)
+        student_has_trgt = student_trgt_mask.any(dim=1)
+        student_trgt_idx = student_trgt_mask.int().argmax(dim=1)
 
         # Extract teacher target token (e.g., </think>) indices 
-        teacher_think_mask = (teacher_completion_ids == self.target_end_id)
-        teacher_has_think = teacher_think_mask.any(dim=1)
-        teacher_think_idx = teacher_think_mask.int().argmax(dim=1)
+        teacher_trgt_mask = (teacher_completion_ids == self.target_end_id)
+        teacher_has_trgt = teacher_trgt_mask.any(dim=1)
+        teacher_trgt_idx = teacher_trgt_mask.int().argmax(dim=1)
 
         input_ids = torch.cat([prompt_ids, completion_ids], dim=1)
         attention_mask = torch.cat([prompt_mask, completion_mask], dim=1)
@@ -1836,12 +1842,12 @@ class OSCDTrainer(BaseTrainer):
                 token_type_ids=inputs.get("teacher_token_type_ids"),
             )  
 
-        student_target_idx = student_think_idx
-        teacher_target_idx = teacher_think_idx
+        student_target_idx = student_trgt_idx
+        teacher_target_idx = teacher_trgt_idx
         batch_indices = torch.arange(batch_size, device=teacher_hidden_states.device)
         student_target_vec = student_hidden_states[batch_indices, student_target_idx, :]
         teacher_target_vec = teacher_hidden_states[batch_indices, teacher_target_idx, :]
-        valid_cos_mask = (student_has_think & teacher_has_think & (student_think_idx > 0) & (teacher_think_idx > 0)).to(student_hidden_states.dtype)
+        valid_cos_mask = (student_has_trgt & teacher_has_trgt & (student_trgt_idx > 0) & (teacher_trgt_idx > 0)).to(student_hidden_states.dtype)
         
         if valid_cos_mask.sum() > 0:
             cos_sim = cosine_similarity(student_target_vec, teacher_target_vec, dim=-1)
