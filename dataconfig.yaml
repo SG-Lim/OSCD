@@ -6,15 +6,16 @@ datasets:
     language_columns:
       english: "question"
       hsilgne: "question"
+      english_instruct: "question"
     templates:
       english:
         student: |
-          Please think deeply and reason step by step in English, and provide your final answer within \boxed{} format. 
+          Please think deeply and reason step-by-step in English, and provide your final answer within \boxed{} format. 
           ---
 
           $input_content 
         teacher: |
-          Please think deeply and reason step by step in English, and provide your final answer within \boxed{} format. 
+          Please think deeply and reason step-by-step in English, and provide your final answer within \boxed{} format. 
           ---
 
           $input_content 
@@ -25,7 +26,18 @@ datasets:
 
           $input_content 
         teacher: |
-          Please think deeply and reason step by step in English, and provide your final answer within \boxed{} format. 
+          Please think deeply and reason step-by-step in English, and provide your final answer within \boxed{} format. 
+          ---
+
+          $input_content 
+      english_instruct:
+        student: |
+          Using Instruct-Mode, please compress your step-by-step reasoning process into an ellipsis and provide your final answer within \boxed{} format. 
+          ---
+
+          $input_content 
+        teacher: |
+          Please think deeply and reason step-by-step in English, and provide your final answer within \boxed{} format. 
           ---
 
           $input_content 

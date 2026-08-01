@@ -13,8 +13,7 @@ mkdir -p "$OUT_DIR"
 
 # --- Training Launch ---
 nohup uv run main.py \
-    --output_dir "$OUT_DIR" \
-    --gradient_accumulation_steps 64 >> "$LOG_FILE" 2>&1 &
+    --output_dir "$OUT_DIR" >> "$LOG_FILE" 2>&1 &
 
 MAIN_PID=$!
 disown $MAIN_PID 

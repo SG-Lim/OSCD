@@ -4,7 +4,7 @@ from transformers import AutoModelForCausalLM, AutoTokenizer
 import torch
 from datasets import load_dataset, interleave_datasets
 from string import Template
-import argparse, yaml
+import argparse, yaml, random
 import torch.distributed as dist
 from os.path import join
 
@@ -15,7 +15,7 @@ def parse_args():
     parser = argparse.ArgumentParser(description="OSCD Trainer")
     parser.add_argument("--learning_rate", type=float, default=2e-5, help="Learning rate")
     parser.add_argument("--num_train_epochs", type=int, default=1, help="Number of training epochs")
-    parser.add_argument("--gradient_accumulation_steps", type=int, default=64, help="Gradient accumulation steps")
+    parser.add_argument("--gradient_accumulation_steps", type=int, default=32, help="Gradient accumulation steps")
     parser.add_argument("--output_dir", type=str, help="Output directory")
     parser.add_argument("--model_name", type=str, default="Qwen/Qwen3-4B-Thinking-2507", help="Model name")
     parser.add_argument("--seed", type=int, default=42, help="Seed") 
@@ -23,6 +23,7 @@ def parse_args():
     return args
     
 def load_tooluse_dataset(config_path="dataconfig.yaml", seed=42):
+    random.seed(seed)
     with open(config_path, "r") as f:
         config = yaml.safe_load(f)
     all_processed_subsets = []
@@ -32,37 +33,36 @@ def load_tooluse_dataset(config_path="dataconfig.yaml", seed=42):
         split = ds_info["split"]
         name_or_config = ds_info.get("subset_name")
         if name_or_config:
-            raw_ds = load_dataset(path, name_or_config, split=split) # Load dataset on-demand from Hugging Face
+            raw_ds = load_dataset(path, name_or_config, split=split)
         else:
             raw_ds = load_dataset(path, split=split)
-        lang_cols = ds_info.get("language_columns", {})
-        for lang_key, col_name in lang_cols.items():
+        lang_items = list(ds_info.get("language_columns", {}).items())
+        def process_lang(example):
+            lang_key, col_name = random.choice(lang_items)
             
-            def process_lang(example):
-                raw_input = example.get(col_name, "")
-                cleaned_content = str(raw_input).strip()
-                
-                subs = {"input_content": cleaned_content}
-                
-                # Fetch templates for the specified language
-                lang_templates = ds_info["templates"].get(lang_key, {})
-                student_template = lang_templates["student"]
-                teacher_template = lang_templates.get("teacher", student_template) 
-                formatted_student_prompt = Template(student_template).safe_substitute(subs)
-                formatted_teacher_prompt = Template(teacher_template).safe_substitute(subs)
+            raw_input = example.get(col_name, "")
+            cleaned_content = str(raw_input).strip()
+            subs = {"input_content": cleaned_content}
+            
+            lang_templates = ds_info["templates"].get(lang_key, {})
+            student_template = lang_templates["student"]
+            teacher_template = lang_templates.get("teacher", student_template) 
+            
+            formatted_student_prompt = Template(student_template).safe_substitute(subs)
+            formatted_teacher_prompt = Template(teacher_template).safe_substitute(subs)
 
-                return {
-                    "prompt": [{"role": "user", "content": formatted_student_prompt}],
-                    "teacher_prompt": [{"role": "user", "content": formatted_teacher_prompt}],
-                    "target_lang": lang_key, 
-                }
+            return {
+                "prompt": [{"role": "user", "content": formatted_student_prompt}],
+                "teacher_prompt": [{"role": "user", "content": formatted_teacher_prompt}],
+                "target_lang": lang_key, 
+            }
 
-            lang_ds = raw_ds.map(
-                process_lang,
-                remove_columns=raw_ds.column_names,
-                desc=f"Processing {name} ({lang_key})"
-            )
-            all_processed_subsets.append(lang_ds)
+        processed_ds = raw_ds.map(
+            process_lang,
+            remove_columns=raw_ds.column_names,
+            desc=f"Processing {name}"
+        )
+        all_processed_subsets.append(processed_ds)
 
     if not all_processed_subsets: raise ValueError("No datasets were processed.")
     num_subsets = len(all_processed_subsets)

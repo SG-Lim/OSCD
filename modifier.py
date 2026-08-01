@@ -5,6 +5,14 @@ ENGLISH_WORDS = set(word.lower() for word in get_english_words_set(["web2"]))
 
 
 class ModifierClient:
+    """
+    Client for modifying completion texts with two primary modes of operation:
+    
+    1. Word-level Reversal: Deterministically reverses English dictionary words 
+       within prose while keeping code blocks intact.
+    2. Reasoning Compression: Collapses the entire output into an ellipsis ('...') 
+       when the target language is set to 'english_instruct'.
+    """
     def __init__(self):
         pass
 
@@ -21,11 +29,16 @@ class ModifierClient:
         """
         Reverses English words in completions while skipping code blocks 
         (fenced ```, ''' or inline `).
+        If tgt_language contains 'instruct', replaces the completion with '...'.
         """
         results = []
         code_block_pattern = re.compile(r"```[\s\S]*?```|'''[\s\S]*?'''|`[^`\n]+`")
 
-        for text in completions:
+        for text, tgt_lang in zip(completions, tgt_languages):
+            if tgt_lang and "instruct" in tgt_lang.lower(): # Check if 'instruct' exists anywhere in target language (case-insensitive)
+                results.append({"summary": "..."})
+                continue
+
             mutated_segments = []
             last_idx = 0
             matches = list(code_block_pattern.finditer(text))

@@ -1,7 +1,6 @@
 <div align="center">
 
-[![HF Model](https://img.shields.io/badge/%F0%9F%A4%97%20Hugging%20Face-Model-FFD21E)](https://huggingface.co/sglim/models)
-[![HF Dataset](https://img.shields.io/badge/%F0%9F%A4%97%20Hugging%20Face-Dataset-FFD21E)](https://huggingface.co/sglim/datasets)
+[![HF Profile](https://img.shields.io/badge/%F0%9F%A4%97%20Hugging%20Face-Profile-FFD21E)](https://huggingface.co/sglim)
 [![arXiv](https://img.shields.io/badge/arXiv-2401.12345-b31b1b.svg)](https://arxiv.org/abs/2401.12345)
 [![GitHub](https://img.shields.io/badge/GitHub-SG--Lim%2FClimbSeq-181717?logo=github)](https://github.com/SG-Lim/ClimbSeq)
 
@@ -9,12 +8,18 @@
 
 # Onramp Sequence Cross-Distillation (OSCD)
 
-This implementation corresponds to the arXiv preprint: ["Native Multilingual Chain-of-Thought Reasoning in Low-Resource Southeast Asian Languages"](https://www.google.com).
-The training pipeline loads configurations from `oscd_config.py` and `dataconfig.yaml` via `main.py`, initializes `oscd_trainer.py`, and utilizes `modifier.py` for on-the-fly reasoning mutation and fine-tuning.
+This implementation corresponds to the arXiv preprint: ["Native Multilingual Chain-of-Thought Reasoning in Low-Resource Southeast Asian Languages"](https://www.google.com), which enabled the effective distillation of cross-lingual knowledge and reasoning capabilities from high- to low-resource languages.
+The training pipeline loads configurations from `oscd_config.py` and `dataconfig.yaml` via `main.py`, initializes `oscd_trainer.py`, and utilizes `modifier.py` for on-the-fly reasoning mutation and fine-tuning with **joint-embedding semantic alignment**.
 
-The training script can be launched using a single NVIDIA H200 GPU.
-For clarity and ease of navigation, the reasoning modifier in this repository has been simplified to a per-English-word deterministic reversal operation. 
-As with the agentic translator loop implementation, please refer separately to [SG-Lim/ClimbSeq](https://github.com/SG-Lim/ClimbSeq).
+The training script can be launched using a single NVIDIA H200 GPU. For clarity and ease of navigation, the reasoning modifier in this repository has been simplified to support just two operations:
+
+1. Deterministic per-word English text reversal (preserving code blocks).
+2. Reasoning compression into an ellipsis (`...`) for prompt-driven instruct mode of reasoning models.
+
+Please refer separately to [SG-Lim/ClimbSeq](https://github.com/SG-Lim/ClimbSeq) for the implementation of agentic translator loop in the original preprint.
+We leave the implementation layer of a harness/isolated environment connecting the OSCD trainer to the agentic translator an open area for users to freely explore, whether it's through simple queuing, event-driven message brokers, or direct API orchestration.
+
+We hope this opens up broader training opportunities beyond conversational AI with reasoning language models, such as extending the training concepts into agentic tool-calling workflows.
 
 ## Quick Start & Installation
 
