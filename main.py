@@ -128,6 +128,7 @@ if __name__ == "__main__":
 
         # Recommended settings for OSCD training
         generate_from_teacher=True,
+        mod_reason_over_answer=True,
         sync_ref_model = False,
         vllm_importance_sampling_correction = False,
     )

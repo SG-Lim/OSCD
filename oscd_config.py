@@ -41,6 +41,30 @@ class OSCDConfig(TrainingArguments):
             Whether to disable dropout in the model. This is useful for training with a reference model, as it prevents
             the model from generating different logprobs for the same input.
 
+        > Parameters that control OSCD training loss and sequence modification
+
+        skip_languages (`list[str]`, *optional*, defaults to `["english"]`):
+            List of languages for which modification of model completions is unnecessary. Corresponds to
+            `language_columns` in the dataset.
+        lambda_cross_entropy (`float`, *optional*, defaults to `1.0`):
+            Scaling weight for the cross-entropy objective function. Applied to the student completion IDs
+            (modified teacher completions).
+        lambda_cos_similarity (`float`, *optional*, defaults to `1.0`):
+            Scaling weight for the cosine similarity objective function. Applied to the target token hidden
+            states between teacher and student completions.
+        target_start_token (`str` or `None`, *optional*, defaults to `"<think>"`):
+            Token string marking the start of the reasoning section. Set to `None` for instruction-tuned models
+            without explicit reasoning tags. Ideally corresponds to a single, non-special token in the tokenizer
+            vocabulary.
+        target_end_token (`str`, *optional*, defaults to `"</think>"`):
+            Token string marking the end of the reasoning section (e.g., `"</think>"`, `"[/THINK]"`). Targeted
+            for Joint-Embedding Semantic Alignment. Ideally corresponds to a single, non-special token in the
+            tokenizer vocabulary.
+        mod_reason_over_answer (`bool`, *optional*, defaults to `True`):
+            Whether to target and modify the reasoning traces between `target_start_token` and `target_end_token`.
+            If `False`, target and modify the answer traces appearing after `target_end_token` (in which case
+            `lambda_cos_similarity` defaults to zero).            
+
         > Parameters that control the data preprocessing
 
         remove_unused_columns (`bool`, *optional*, defaults to `False`):

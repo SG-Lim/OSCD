@@ -22,7 +22,8 @@ from collections import defaultdict, deque
 from contextlib import nullcontext
 from functools import partial
 from pathlib import Path
-from typing import Any, Callable, Optional, Union
+from typing import Any, Callable, Optional, Union, List
+from dataclasses import dataclass
 
 import datasets
 import torch
@@ -157,6 +158,17 @@ class MemoryEfficientSyncRefModelCallback(TrainerCallback):
 # What we call a reward function is a callable that takes a list of prompts and completions and returns a list of
 # rewards. When it's a string, it's a model ID, so it's loaded as a pretrained model.
 RewardFunc = Union[str, PreTrainedModel, Callable[[list, list], list[float]]]
+
+
+@dataclass
+class OSCD_Metadata:
+    """Stores token boundaries and states for a single batch of generation sequences."""
+    reason_ids: List[int]
+    answer_ids: List[int]
+    target_content: str
+    has_opening_tag: bool
+    has_closing_tag: bool
+    originally_has_EOS: bool
 
 
 class OSCDTrainer(BaseTrainer):
@@ -1338,7 +1350,7 @@ class OSCDTrainer(BaseTrainer):
     def _generate_mutated_turn(self, prompts: list[str], target_langs: list[str], images: Optional[list]):
         """
         Modifies generation completions for snippets between target opening and closing tokens (e.g., <think>, </think>),
-        or after the closing token, (TODO) depending on self.mod_reason_over_answer. Reconstructs completion for backward pass.
+        or after the closing token, depending on self.mod_reason_over_answer. Reconstructs completion for backward pass.
         """
         p_ids, c_ids, _, f_kwargs = self._generate_single_turn(prompts, images)
         initial_c_ids = c_ids
@@ -1355,13 +1367,9 @@ class OSCDTrainer(BaseTrainer):
         mod_payload_langs = [] # Target language per generation
         
         indices_to_mod = [] 
-        all_target_contents = [] 
-        answer_ids_list = []
-        has_opening_tag = []
-        has_closing_tag = []
-        originally_has_EOS = []
+        batch_metadata: list[OSCD_Metadata] = []
 
-        # Extract Reasoning Snippets via Token IDs
+        # Extract Snippets via Token IDs
         for i in range(num_generations_total):
             c_id = c_ids[i].copy() # Copy to avoid mutating initial_c_ids
             
@@ -1372,34 +1380,44 @@ class OSCDTrainer(BaseTrainer):
             if has_EOS and self.target_end_id == self.eos_token_id and c_id.count(self.eos_token_id) == 1:
                 has_EOS = False
 
-            originally_has_EOS.append(has_EOS)
             if has_EOS:
                 c_id = c_id[:-1]
 
             # Check and temporarily pop forced START token
-            has_start = (self.target_start_id and len(c_id) > 0 and c_id[0] == self.target_start_id)
-            has_opening_tag.append(has_start)
-            if has_start:
+            has_opening = (self.target_start_id and len(c_id) > 0 and c_id[0] == self.target_start_id)
+            if has_opening:
                 c_id = c_id[1:]
 
             # Split directly on the token ID array to preserve exact token boundaries of the answer
             if self.target_end_id and self.target_end_id in c_id:
                 target_end_idx = c_id.index(self.target_end_id)
-                think_ids = c_id[:target_end_idx]
+                reason_ids = c_id[:target_end_idx]
                 answer_ids = c_id[target_end_idx + 1:] 
-                has_closing_tag.append(True)
+                has_closing = True
             else:
-                think_ids = c_id
+                reason_ids = c_id
                 answer_ids = []
-                has_closing_tag.append(False)
+                has_closing = False
 
-            # Decode only the thinking portion
-            think_content = self.processing_class.decode(think_ids, skip_special_tokens=True).strip()
-            all_target_contents.append(think_content) # Store for later fallback
-            answer_ids_list.append(answer_ids)
-            if expanded_langs[i].lower() not in self.skip_languages:
+            # Determine whether to modify the reasoning block or the answer block
+            target_ids = reason_ids if self.mod_reason_over_answer else answer_ids
+
+            # Decode the selected target portion
+            target_content = self.processing_class.decode(target_ids, skip_special_tokens=True).strip()
+            
+            batch_metadata.append(OSCD_Metadata(
+                reason_ids=reason_ids,
+                answer_ids=answer_ids,
+                target_content=target_content, # Store for later fallback
+                has_opening_tag=has_opening,
+                has_closing_tag=has_closing,
+                originally_has_EOS=has_EOS
+            ))
+            
+            # Skip sending to modifier if language is whitelisted OR if the target content is empty
+            if expanded_langs[i].lower() not in self.skip_languages and target_content:
                 indices_to_mod.append(i)
-                mod_payload_snippets.append(think_content)
+                mod_payload_snippets.append(target_content)
                 mod_payload_langs.append(expanded_langs[i])
 
         # Batch Modify Completions
@@ -1407,28 +1425,39 @@ class OSCDTrainer(BaseTrainer):
         if indices_to_mod:
             new_snippet_results = self.modifier_client.batch_mod(completions=mod_payload_snippets, trgt_languages=mod_payload_langs)
             for idx, res in zip(indices_to_mod, new_snippet_results):
-                new_snippet_results_dict[idx] = res.get("new_snippet", all_target_contents[idx]) # Map the results back to their original global index
+                new_snippet_results_dict[idx] = res.get("new_snippet", batch_metadata[idx].target_content) # Map the results back to their original global index
         final_completion_ids = []
 
         for i in range(num_generations_total):
+            curr_batch = batch_metadata[i]
+            
             if i in new_snippet_results_dict:
                 new_snippet = new_snippet_results_dict[i].rstrip()
             else:
-                new_snippet = all_target_contents[i].rstrip() 
+                new_snippet = curr_batch.target_content.rstrip() 
             if new_snippet: new_snippet += "\n"
             _tokenizer = getattr(self.processing_class, "tokenizer", self.processing_class)
             new_snippet_ids = _tokenizer.encode(new_snippet, add_special_tokens=False)
 
-            if has_opening_tag[i]:
-                new_snippet_ids = [self.target_start_id] + new_snippet_ids # Apply opening think tag if originally present
-            if has_closing_tag[i]:
-                new_completion_ids = new_snippet_ids + [self.target_end_id] + answer_ids_list[i] # Reconstruct sequence 
+            # Assign modified ids back to the correct variable 
+            if self.mod_reason_over_answer:
+                new_reason_ids = new_snippet_ids
+                new_answer_ids = curr_batch.answer_ids
+            else:
+                new_reason_ids = curr_batch.reason_ids
+                new_answer_ids = new_snippet_ids
+
+            if curr_batch.has_opening_tag:
+                new_reason_ids = [self.target_start_id] + new_reason_ids # Apply opening think tag if originally present
+                
+            if curr_batch.has_closing_tag:
+                new_completion_ids = new_reason_ids + [self.target_end_id] + new_answer_ids # Reconstruct sequence 
             else:            
-                new_completion_ids = new_snippet_ids
+                new_completion_ids = new_reason_ids
 
             # Determine if this sequence should ultimately have an EOS token
             # Reserve 1 token of space if we are going to append an EOS token
-            needs_eos = originally_has_EOS[i] and (not new_completion_ids or new_completion_ids[-1] != self.eos_token_id)
+            needs_eos = curr_batch.originally_has_EOS and (not new_completion_ids or new_completion_ids[-1] != self.eos_token_id)
             max_allowed_len = self.max_completion_length - 1 if needs_eos else self.max_completion_length
 
             # Truncate the content to the safe length

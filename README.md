@@ -8,13 +8,15 @@
 
 # Onramp Sequence Cross-Distillation (OSCD)
 
-This implementation corresponds to the arXiv preprint: ["Native Multilingual Chain-of-Thought Reasoning in Low-Resource Southeast Asian Languages"](https://www.google.com), which enabled the effective distillation of cross-lingual knowledge and reasoning capabilities from high- to low-resource languages.
+This implementation corresponds to the arXiv preprint: ["Native Multilingual Chain-of-Thought Reasoning in Low-Resource Southeast Asian Languages"](https://www.google.com), of which enables the effective distillation of cross-lingual knowledge and reasoning capabilities from high- to low-resource languages.
 The training pipeline loads configurations from `oscd_config.py` and `dataconfig.yaml` via `main.py`, initializes `oscd_trainer.py`, and utilizes `modifier.py` for on-the-fly reasoning mutation and fine-tuning with **joint-embedding semantic alignment**.
 
 The training script can be launched using a single NVIDIA H200 GPU. For clarity and ease of navigation, the reasoning modifier in this repository has been simplified to support just two operations:
 
 1. Deterministic per-word English text reversal (preserving code blocks).
 2. Reasoning compression into an ellipsis (`...`) for prompt-driven instruct mode of reasoning models.
+
+## Multilingual Modifier
 
 Please refer separately to [SG-Lim/ClimbSeq](https://github.com/SG-Lim/ClimbSeq) for the implementation of agentic translator loop in the original preprint.
 We leave the implementation layer of a harness/isolated environment connecting the OSCD trainer to the agentic translator an open area for users to freely explore, whether it's through simple queuing, event-driven message brokers, or direct API orchestration.

@@ -33,6 +33,6 @@ TEST_CASES = [
 def test_modifier(input_text, tgt_lang, expected):
     client = ModifierClient()
     result = client.batch_mod([input_text], [tgt_lang])
-    actual = result[0]["summary"]
+    actual = result[0]["new_snippet"]
     
     assert actual == expected
