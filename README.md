@@ -1,14 +1,16 @@
 <div align="center">
 
-[![HF Profile](https://img.shields.io/badge/%F0%9F%A4%97%20Hugging%20Face-Profile-FFD21E)](https://huggingface.co/sglim)
-[![arXiv](https://img.shields.io/badge/arXiv-2401.12345-b31b1b.svg)](https://arxiv.org/abs/2401.12345)
-[![GitHub](https://img.shields.io/badge/GitHub-SG--Lim%2FClimbSeq-181717?logo=github)](https://github.com/SG-Lim/ClimbSeq)
+[![Hugging Face Models](https://img.shields.io/badge/%F0%9F%A4%97%20Hugging%20Face-Models-yellow)](https://huggingface.co/sglim/models)
+[![Hugging Face Datasets](https://img.shields.io/badge/%F0%9F%A4%97%20Hugging%20Face-Datasets-yellow)](https://huggingface.co/sglim/datasets)
+[![ArXiv Publication](https://img.shields.io/badge/ArXiv-Publication-B31B1B?logo=arxiv)](https://arxiv.org/abs/2608.00533)
+[![GitHub OSCD](https://img.shields.io/badge/GitHub-OSCD-blue?logo=github)](https://github.com/SG-Lim/OSCD)
+[![GitHub ClimbSeq](https://img.shields.io/badge/GitHub-ClimbSeq-blue?logo=github)](https://github.com/SG-Lim/ClimbSeq)
 
 </div>
 
 # Onramp Sequence Cross-Distillation (OSCD)
 
-This implementation corresponds to the arXiv preprint: ["Native Multilingual Chain-of-Thought Reasoning in Low-Resource Southeast Asian Languages"](https://www.google.com), of which enables the effective distillation of cross-lingual knowledge and reasoning capabilities from high- to low-resource languages.
+The implementation of this codebase corresponds to the arXiv preprint: ["Native Multilingual Chain-of-Thought Reasoning in Low-Resource Southeast Asian Languages"](https://arxiv.org/abs/2608.00533), of which enables the effective distillation of cross-lingual knowledge and reasoning capabilities from high- to low-resource languages.
 The training pipeline loads configurations from `oscd_config.py` and `dataconfig.yaml` via `main.py`, initializes `oscd_trainer.py`, and utilizes `modifier.py` for on-the-fly reasoning mutation and fine-tuning with **joint-embedding semantic alignment**.
 
 The training script can be launched using a single NVIDIA H200 GPU. For clarity and ease of navigation, the reasoning modifier in this repository has been simplified to support just two operations:
@@ -76,11 +78,14 @@ CUDA_VISIBLE_DEVICES=0 WANDB_MODE=disabled CUDA_DEVICE_ORDER=PCI_BUS_ID \
 If you use this repository or build upon our work, please consider citing our preprint:
 
 ```bibtex
-@article{yourkey2026title,
-  title={Native Multilingual Chain-of-Thought Reasoning in Low-Resource Southeast Asian Languages},
-  author={Sean Gip Lim and William Chandra Tjhi and Hai Leong Chieu},
-  journal={arXiv preprint arXiv:XXXX.XXXXX},
-  year={2026}
+@misc{lim2026nativemultilingualchainofthoughtreasoning,
+      title={Native Multilingual Chain-of-Thought Reasoning in Low-Resource Southeast Asian Languages}, 
+      author={Sean Gip Lim and William Chandra Tjhi and Hai Leong Chieu},
+      year={2026},
+      eprint={2608.00533},
+      archivePrefix={arXiv},
+      primaryClass={cs.CL},
+      url={https://arxiv.org/abs/2608.00533}, 
 }
 
 ```
@@ -90,21 +95,35 @@ Please also consider citing the original works that served as the foundation for
 
 ```bibtex
 @software{vonwerra2020trl,
-  title   = {{TRL: Transformers Reinforcement Learning}},
-  author  = {von Werra, Leandro and Belkada, Younes and Tunstall, Lewis and Beeching, Edward and Thrush, Tristan and Lambert, Nathan and Huang, Shengyi and Rasul, Kashif and Gallouédec, Quentin},
-  license = {Apache-2.0},
-  url     = {https://github.com/huggingface/trl},
-  year    = {2020}
+      title   = {{TRL: Transformers Reinforcement Learning}},
+      author  = {von Werra, Leandro and Belkada, Younes and Tunstall, Lewis and Beeching, Edward and Thrush, Tristan and Lambert, Nathan and Huang, Shengyi and Rasul, Kashif and Gallouédec, Quentin},
+      license = {Apache-2.0},
+      url     = {https://github.com/huggingface/trl},
+      year    = {2020}
 }
+
 ```
 
 ```bibtex
-@inproceedings{
-  shenfeld2026selfdistillation,
-  title={Self-Distillation Enables Continual Learning},
-  author={Idan Shenfeld and Mehul Damani and Jonas Hübotter and Pulkit Agrawal},
-  booktitle={Forty-third International Conference on Machine Learning},
-  year={2026},
-  url={https://openreview.net/forum?id=qA6FgH0nnZ}
+@inproceedings{shenfeld2026selfdistillation,
+      title={Self-Distillation Enables Continual Learning},
+      author={Idan Shenfeld and Mehul Damani and Jonas Hübotter and Pulkit Agrawal},
+      booktitle={Forty-third International Conference on Machine Learning},
+      year={2026},
+      url={https://openreview.net/forum?id=qA6FgH0nnZ}
 }
+
+```
+
+Our post-training philosophy is also build upon the prior works of [galilai-group/llm-jepa](https://github.com/galilai-group/llm-jepa):
+
+```bibtex
+@inproceedings{huang2026llmjepa,
+      title={{LLM}-{JEPA}: Large Language Models Meet Joint Embedding Predictive Architectures},
+      author={Hai Huang and Yann LeCun and Randall Balestriero},
+      booktitle={The Fourteenth International Conference on Learning Representations},
+      year={2026},
+      url={https://openreview.net/forum?id=GbXKPo9QfH}
+}
+
 ```
